@@ -109,17 +109,29 @@ def renomear_colunas(df):
     return df, nao_reconhecidas
 
 
+def _limpar_pt_br(serie):
+    def limpar(valor):
+        if isinstance(valor, str):
+            valor = valor.strip()
+            if valor in ("", "nan", "None"):
+                return np.nan
+            if "," in valor:
+                valor = valor.replace(".", "").replace(",", ".")
+            return float(valor)
+        return valor
+    return serie.map(limpar)
+
+
 def converter_tipos(df):
     for coluna in COLUNAS_DATA:
         if coluna in df.columns:
             df[coluna] = pd.to_datetime(df[coluna], errors="coerce")
+    for coluna in ["peso_kg", "custo_frete", "custo_combustivel"]:
+        if coluna in df.columns:
+            df[coluna] = _limpar_pt_br(df[coluna])
     for coluna in COLUNAS_NUMERICAS:
         if coluna in df.columns:
             df[coluna] = pd.to_numeric(df[coluna], errors="coerce")
-    for coluna in ["peso_kg", "custo_frete", "custo_combustivel"]:
-        if coluna in df.columns:
-            df[coluna] = df[coluna].astype(str).str.replace(".", "", regex=False)\
-                .str.replace(",", ".").astype(float)
     return df
 
 

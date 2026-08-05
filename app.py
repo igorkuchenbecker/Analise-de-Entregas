@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from etl.normalizar_excel import preparar_dados_excel, salvar_exemplo
+from etl.normalizar_excel import DIAS_PT_BR, preparar_dados_excel, salvar_exemplo
 
 RAIZ = Path(__file__).resolve().parent
 ARQUIVO_DADOS = RAIZ / "dados" / "entregas_limpo.csv"
@@ -17,6 +17,15 @@ ORDEM_STATUS = ["Entregue no prazo", "Entregue com atraso", "Em trânsito",
                 "Cancelado", "Devolvido"]
 CORES = {"Entregue no prazo": "#16a34a", "Entregue com atraso": "#dc2626",
          "Em trânsito": "#2563eb", "Cancelado": "#6b7280", "Devolvido": "#d97706"}
+
+COLUNAS_EDITAVEIS = [
+    "id_entrega", "origem", "origem_uf", "destino", "uf_destino", "regiao",
+    "tipo_veiculo", "peso_kg", "volume_m3", "distancia_km", "data_saida",
+    "prazo_dias", "data_prevista", "data_entrega", "status", "dias_atraso",
+    "custo_frete", "custo_combustivel", "motorista",
+]
+COLUNAS_DERIVADAS = ["custo_total", "mes_saida", "dia_semana", "entregue_no_prazo"]
+COLUNAS_DATA = ["data_saida", "data_prevista", "data_entrega"]
 
 st.set_page_config(page_title="Análise de Entregas", layout="wide")
 
@@ -48,28 +57,22 @@ def exibir_upload():
                 if df is None:
                     st.error("Não foi possível carregar a planilha.")
                     st.write("Colunas obrigatórias: " + ", ".join(faltando))
-                    st.session_state.pop("dados_importados", None)
-                    st.session_state.pop("nome_arquivo", None)
                 else:
-                    st.session_state["dados_importados"] = df
+                    st.session_state["dados_atuais"] = df
                     st.session_state["nome_arquivo"] = arquivo.name
                     st.success(f"Importadas {len(df)} linhas de '{arquivo.name}'")
                     for aviso in avisos:
                         st.warning(aviso)
             except Exception as e:
                 st.error(f"Falha ao ler o arquivo: {e}")
-                st.session_state.pop("dados_importados", None)
-                st.session_state.pop("nome_arquivo", None)
-        else:
-            st.session_state.pop("dados_importados", None)
-            st.session_state.pop("nome_arquivo", None)
         baixar_modelo()
 
 
 def obter_dados():
-    if "dados_importados" in st.session_state:
-        return (st.session_state["dados_importados"],
-                f"planilha '{st.session_state['nome_arquivo']}'")
+    if "dados_atuais" in st.session_state:
+        origem = st.session_state.get("nome_arquivo")
+        rotulo = f"planilha '{origem}'" if origem else "base editada manualmente"
+        return st.session_state["dados_atuais"], rotulo
     return carregar_dados(), "base sintética de demonstração"
 
 
@@ -217,10 +220,86 @@ def resumo_interativo(df):
         f"- Em trânsito com previsão vencida: **{len(trânsito_vencido)}** entregas")
 
 
-def main():
-    st.title("Análise de Entregas — Transportadora Logística")
-    st.caption("Dashboard de desempenho operacional: entregas a partir de Vitória/ES (jan/2025 a jul/2026)")
-    exibir_upload()
+def recomputar_derivadas(df):
+    df = df.copy()
+    tem_frete = "custo_frete" in df.columns
+    tem_combustivel = "custo_combustivel" in df.columns
+    if tem_frete or tem_combustivel:
+        frete = df["custo_frete"].fillna(0) if tem_frete else 0
+        combustivel = df["custo_combustivel"].fillna(0) if tem_combustivel else 0
+        df["custo_total"] = frete + combustivel
+    elif "custo_total" in df.columns:
+        df["custo_total"] = pd.to_numeric(df["custo_total"], errors="coerce")
+    if "data_saida" in df.columns:
+        df["mes_saida"] = df["data_saida"].dt.to_period("M").astype(str)
+        df["dia_semana"] = df["data_saida"].dt.dayofweek.map(DIAS_PT_BR)
+    if "status" in df.columns:
+        df["entregue_no_prazo"] = df["status"] == "Entregue no prazo"
+    return df
+
+
+def aba_editar_dados():
+    st.subheader("Editar dados")
+    st.caption("Adicione linhas no final da tabela, edite células ou selecione linhas "
+               "e exclua com o botão de lixeira no topo. Depois clique em 'Aplicar alterações' "
+               "para atualizar o dashboard.")
+    df, origem = obter_dados()
+    colunas_editaveis = [c for c in COLUNAS_EDITAVEIS if c in df.columns]
+    editaveis = df[colunas_editaveis].copy()
+
+    colunas_com_tipos = {
+        "data_saida": st.column_config.DateColumn("Data de saída", format="DD/MM/YYYY"),
+        "data_prevista": st.column_config.DateColumn("Data prevista", format="DD/MM/YYYY"),
+        "data_entrega": st.column_config.DateColumn("Data de entrega", format="DD/MM/YYYY"),
+        "status": st.column_config.SelectboxColumn("Status", options=ORDEM_STATUS),
+        "regiao": st.column_config.SelectboxColumn("Região", options=ORDEM_REGIOES),
+        "tipo_veiculo": st.column_config.SelectboxColumn("Veículo", options=ORDEM_VEICULOS),
+        "peso_kg": st.column_config.NumberColumn("Peso (kg)", min_value=0),
+        "distancia_km": st.column_config.NumberColumn("Distância (km)", min_value=0),
+        "custo_frete": st.column_config.NumberColumn("Custo frete (R$)", min_value=0),
+        "custo_combustivel": st.column_config.NumberColumn("Custo combustível (R$)", min_value=0),
+    }
+
+    editado = st.data_editor(
+        editaveis, num_rows="dynamic", width="stretch",
+        key="editor_dados", column_config=colunas_com_tipos,
+        disabled=["id_entrega"] if "id_entrega" in colunas_editaveis else [],
+        height=520)
+
+    col1, col2, col3 = st.columns(3)
+    aplicar = col1.button("Aplicar alterações", type="primary")
+    restaurar = col2.button("Restaurar base original")
+    buffer = io.BytesIO()
+    editado.to_csv(buffer, index=False)
+    col3.download_button(
+        "Baixar tabela editada (.csv)", data=buffer.getvalue(),
+        file_name="entregas_editado.csv", mime="text/csv")
+
+    if aplicar:
+        novo = editado.copy()
+        for coluna in COLUNAS_DATA:
+            if coluna in novo.columns:
+                novo[coluna] = pd.to_datetime(novo[coluna], errors="coerce")
+        invalidas = novo["data_saida"].isna()
+        if invalidas.any():
+            st.warning(f"Removidas {int(invalidas.sum())} linha(s) sem data de saída válida.")
+            novo = novo[~invalidas]
+        novo = recomputar_derivadas(novo)
+        st.session_state["dados_atuais"] = novo
+        st.session_state.pop("nome_arquivo", None)
+        st.success(f"Alterações aplicadas — {len(novo)} registros no dashboard.")
+        st.rerun()
+
+    if restaurar:
+        st.session_state.pop("dados_atuais", None)
+        st.session_state.pop("nome_arquivo", None)
+        st.success("Base original restaurada.")
+        st.rerun()
+
+    st.caption(f"Fonte atual: {origem} — {len(df):,} registros".replace(",", "."))
+
+
+def render_dashboard():
     df, origem = obter_dados()
     filtrado = montar_filtros(df)
     st.divider()
@@ -247,6 +326,17 @@ def main():
     st.caption(
         f"Fonte: {origem} — {len(filtrado):,} registros filtrados"
         .replace(",", "."))
+
+
+def main():
+    st.title("Análise de Entregas — Transportadora Logística")
+    st.caption("Dashboard de desempenho operacional: entregas a partir de Vitória/ES (jan/2025 a jul/2026)")
+    exibir_upload()
+    tab_dashboard, tab_editar = st.tabs(["📊 Dashboard", "✏️ Editar dados"])
+    with tab_dashboard:
+        render_dashboard()
+    with tab_editar:
+        aba_editar_dados()
 
 
 if __name__ == "__main__":
