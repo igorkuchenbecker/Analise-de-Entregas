@@ -25,7 +25,32 @@ para 34 destinos em 5 regiões do Brasil.
 - **381 entregas em trânsito já com previsão vencida** — risco de atrasos
 - Sazonalidade: pico em maio e julho; fevereiro é o mês de menor movimento
 
-## Como executar
+## Rodar no navegador (sem instalar nada)
+
+### Opção A — Streamlit Cloud (URL pública, ideal para apresentar)
+
+1. Acesse https://streamlit.io/cloud → **Get Started** → entre com sua conta **GitHub**.
+2. **Create app** → **Deploy an existing app**.
+3. Preencha:
+   - Repository: `igorkuchenbecker/Analise-de-Entregas`
+   - Branch: `main`
+   - Main file path: `app.py`
+4. Em **Advanced settings**, no campo de dependências, selecione `requirements-cloud.txt`
+   (arquivo enxuto, para o build ser rápido no free tier).
+5. **Deploy**. Em ~1 min você ganha uma URL `https://<nome>.streamlit.app` para
+   apresentar — os colegas só precisam do link, sem instalar nada.
+
+### Opção B — GitHub Codespaces (ambiente no navegador)
+
+1. Acesse https://github.com/igorkuchenbecker/Analise-de-Entregas → **"<> Code"** → **Codespaces** → **Create codespace on main**.
+2. No terminal:
+   ```bash
+   pip install -r requirements.txt
+   streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+   ```
+3. A porta 8501 é encaminhada automaticamente — clique em abrir no navegador.
+
+## Como executar (localmente)
 
 ### 1. Ambiente
 
