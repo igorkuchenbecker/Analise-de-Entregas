@@ -1,12 +1,12 @@
 import io
-from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from etl.normalizar_excel import DIAS_PT_BR, preparar_dados_excel, salvar_exemplo
+from etl.normalizar_excel import (preparar_dados_excel, recomputar_derivadas,
+                                  salvar_exemplo)
 
 RAIZ = Path(__file__).resolve().parent
 ARQUIVO_DADOS = RAIZ / "dados" / "entregas_limpo.csv"
@@ -24,8 +24,7 @@ COLUNAS_EDITAVEIS = [
     "prazo_dias", "data_prevista", "data_entrega", "status", "dias_atraso",
     "custo_frete", "custo_combustivel", "motorista",
 ]
-COLUNAS_DERIVADAS = ["custo_total", "mes_saida", "dia_semana", "entregue_no_prazo"]
-COLUNAS_DATA = ["data_saida", "data_prevista", "data_entrega"]
+STATUS_ENTREGUES = {"Entregue no prazo", "Entregue com atraso"}
 
 st.set_page_config(page_title="Análise de Entregas", layout="wide")
 
@@ -70,10 +69,13 @@ def exibir_upload():
 
 def obter_dados():
     if "dados_atuais" in st.session_state:
+        df = st.session_state["dados_atuais"]
         origem = st.session_state.get("nome_arquivo")
         rotulo = f"planilha '{origem}'" if origem else "base editada manualmente"
-        return st.session_state["dados_atuais"], rotulo
-    return carregar_dados(), "base sintética de demonstração"
+    else:
+        df = carregar_dados()
+        rotulo = "base sintética de demonstração"
+    return recomputar_derivadas(df), rotulo
 
 
 def categorias(df, coluna, ordem):
@@ -104,7 +106,15 @@ def montar_filtros(df):
         periodo = st.date_input("Período de saída",
                                 value=(minimo, maximo), min_value=minimo,
                                 max_value=maximo)
-    inicio, fim = periodo if isinstance(periodo, tuple) else (minimo, maximo)
+    if isinstance(periodo, (list, tuple)):
+        if len(periodo) == 2:
+            inicio, fim = periodo
+        elif len(periodo) == 1:
+            inicio = fim = periodo[0]
+        else:
+            inicio, fim = minimo, maximo
+    else:
+        inicio = fim = periodo
     filtro = df[
         df["regiao"].isin(regioes)
         & df["tipo_veiculo"].isin(veiculos)
@@ -116,21 +126,25 @@ def montar_filtros(df):
 
 
 def exibir_kpis(df):
-    entregues = df[df["status"].isin(["Entregue no prazo", "Entregue com atraso"])]
-    atrasadas = entregues[entregues["dias_atraso"] > 0]
+    entregues = df[df["status"].isin(STATUS_ENTREGUES)]
+    atrasadas = (entregues[entregues["dias_atraso"] > 0]
+                 if "dias_atraso" in entregues.columns else entregues.iloc[0:0])
+    custo_total = (df["custo_total"].sum()
+                   if "custo_total" in df.columns else None)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total de entregas", formatar_numero(len(df)))
     c2.metric("Taxa no prazo",
               f"{entregues['entregue_no_prazo'].mean() * 100:.1f}%"
               if len(entregues) else "—")
-    c3.metric("Custo total", formatar_reais(df["custo_total"].sum()))
+    c3.metric("Custo total",
+              formatar_reais(custo_total) if custo_total is not None else "—")
     c4.metric("Atraso médio",
               f"{atrasadas['dias_atraso'].mean():.1f} dias"
               if len(atrasadas) else "—")
 
 
 def grafico_on_time_por_regiao(df):
-    entregues = df[df["status"].isin(["Entregue no prazo", "Entregue com atraso"])]
+    entregues = df[df["status"].isin(STATUS_ENTREGUES)]
     taxa = entregues.groupby("regiao")["entregue_no_prazo"].mean() * 100
     taxa = taxa.sort_values()
     fig = px.bar(taxa, color_discrete_sequence=["#2563eb"],
@@ -143,7 +157,6 @@ def grafico_on_time_por_regiao(df):
 
 def grafico_status(df):
     contagem = df["status"].value_counts().sort_values(ascending=False)
-    cores = [CORES.get(s, "#6b7280") for s in contagem.index]
     fig = px.pie(values=contagem.values, names=contagem.index, color=contagem.index,
                  color_discrete_map=CORES, title="Composição do status")
     fig.update_layout(height=380)
@@ -163,6 +176,9 @@ def grafico_entregas_por_mes(df):
 
 
 def grafico_custo_por_km(df):
+    if "custo_total" not in df.columns or "distancia_km" not in df.columns:
+        st.info("Sem dados de custo no filtro atual.")
+        return
     custo = (df["custo_total"] / df["distancia_km"]).groupby(df["tipo_veiculo"]).mean()
     custo = custo.sort_values()
     fig = px.bar(custo, color_discrete_sequence=["#16a34a"],
@@ -174,6 +190,9 @@ def grafico_custo_por_km(df):
 
 
 def grafico_atraso_por_regiao(df):
+    if "dias_atraso" not in df.columns:
+        st.info("Sem dados de atraso no filtro atual.")
+        return
     atrasadas = df[df["status"] == "Entregue com atraso"]
     if atrasadas.empty:
         st.info("Sem entregas com atraso no filtro atual.")
@@ -186,7 +205,7 @@ def grafico_atraso_por_regiao(df):
 
 
 def grafico_piores_destinos(df):
-    entregues = df[df["status"].isin(["Entregue no prazo", "Entregue com atraso"])]
+    entregues = df[df["status"].isin(STATUS_ENTREGUES)]
     piores = entregues.groupby("destino")["entregue_no_prazo"].mean().nsmallest(8) * 100
     fig = px.bar(piores, orientation="h", color_discrete_sequence=["#dc2626"],
                  labels={"value": "Taxa no prazo (%)", "index": "Destino"})
@@ -199,43 +218,27 @@ def grafico_piores_destinos(df):
 
 def resumo_interativo(df):
     st.subheader("Leitura rápida")
-    entregues = df[df["status"].isin(["Entregue no prazo", "Entregue com atraso"])]
+    entregues = df[df["status"].isin(STATUS_ENTREGUES)]
     if entregues.empty:
         st.write("Sem entregas finalizadas no filtro atual.")
         return
     taxa = entregues["entregue_no_prazo"].mean() * 100
     pior_regiao = entregues.groupby("regiao")["entregue_no_prazo"].mean().idxmin()
     melhor_regiao = entregues.groupby("regiao")["entregue_no_prazo"].mean().idxmax()
-    atrasadas = entregues[entregues["dias_atraso"] > 0]
+    atrasadas = (entregues[entregues["dias_atraso"] > 0]
+                 if "dias_atraso" in entregues.columns else entregues.iloc[0:0])
     atraso_medio = atrasadas["dias_atraso"].mean() if len(atrasadas) else 0
     st.markdown(
         f"- Taxa no prazo no filtro atual: **{taxa:.1f}%**"
         f" (melhor: {melhor_regiao}, pior: {pior_regiao})")
     st.markdown(f"- Atraso médio das entregas com atraso: **{atraso_medio:.1f} dias**")
-    trânsito_vencido = df[
-        (df["status"] == "Em trânsito")
-        & (df["data_prevista"] < pd.Timestamp.today())
-    ]
-    st.markdown(
-        f"- Em trânsito com previsão vencida: **{len(trânsito_vencido)}** entregas")
-
-
-def recomputar_derivadas(df):
-    df = df.copy()
-    tem_frete = "custo_frete" in df.columns
-    tem_combustivel = "custo_combustivel" in df.columns
-    if tem_frete or tem_combustivel:
-        frete = df["custo_frete"].fillna(0) if tem_frete else 0
-        combustivel = df["custo_combustivel"].fillna(0) if tem_combustivel else 0
-        df["custo_total"] = frete + combustivel
-    elif "custo_total" in df.columns:
-        df["custo_total"] = pd.to_numeric(df["custo_total"], errors="coerce")
-    if "data_saida" in df.columns:
-        df["mes_saida"] = df["data_saida"].dt.to_period("M").astype(str)
-        df["dia_semana"] = df["data_saida"].dt.dayofweek.map(DIAS_PT_BR)
-    if "status" in df.columns:
-        df["entregue_no_prazo"] = df["status"] == "Entregue no prazo"
-    return df
+    if "data_prevista" in df.columns:
+        transito_vencido = df[
+            (df["status"] == "Em trânsito")
+            & (df["data_prevista"] < pd.Timestamp.today())
+        ]
+        st.markdown(
+            f"- Em trânsito com previsão vencida: **{len(transito_vencido)}** entregas")
 
 
 def aba_editar_dados():
@@ -276,15 +279,11 @@ def aba_editar_dados():
         file_name="entregas_editado.csv", mime="text/csv")
 
     if aplicar:
-        novo = editado.copy()
-        for coluna in COLUNAS_DATA:
-            if coluna in novo.columns:
-                novo[coluna] = pd.to_datetime(novo[coluna], errors="coerce")
+        novo = recomputar_derivadas(editado)
         invalidas = novo["data_saida"].isna()
         if invalidas.any():
             st.warning(f"Removidas {int(invalidas.sum())} linha(s) sem data de saída válida.")
             novo = novo[~invalidas]
-        novo = recomputar_derivadas(novo)
         st.session_state["dados_atuais"] = novo
         st.session_state.pop("nome_arquivo", None)
         st.success(f"Alterações aplicadas — {len(novo)} registros no dashboard.")
@@ -293,10 +292,11 @@ def aba_editar_dados():
     if restaurar:
         st.session_state.pop("dados_atuais", None)
         st.session_state.pop("nome_arquivo", None)
+        st.session_state.pop("upload_excel", None)
         st.success("Base original restaurada.")
         st.rerun()
 
-    st.caption(f"Fonte atual: {origem} — {len(df):,} registros".replace(",", "."))
+    st.caption(f"Fonte atual: {origem} — {formatar_numero(len(df))} registros")
 
 
 def render_dashboard():
@@ -324,8 +324,7 @@ def render_dashboard():
     resumo_interativo(filtrado)
     st.divider()
     st.caption(
-        f"Fonte: {origem} — {len(filtrado):,} registros filtrados"
-        .replace(",", "."))
+        f"Fonte: {origem} — {formatar_numero(len(filtrado))} registros filtrados")
 
 
 def main():

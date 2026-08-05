@@ -115,9 +115,15 @@ def _limpar_pt_br(serie):
             valor = valor.strip()
             if valor in ("", "nan", "None"):
                 return np.nan
-            if "," in valor:
-                valor = valor.replace(".", "").replace(",", ".")
-            return float(valor)
+            try:
+                if "," in valor:
+                    return float(valor.replace(".", "").replace(",", "."))
+                partes = valor.split(".")
+                if len(partes) == 2 and len(partes[1]) in (1, 2):
+                    return float(valor)
+                return float(valor.replace(".", ""))
+            except ValueError:
+                return np.nan
         return valor
     return serie.map(limpar)
 
@@ -161,39 +167,28 @@ def derivar_regiao(df):
     return df
 
 
-def derivar_custo_total(df):
+def recomputar_derivadas(df):
+    df = df.copy()
+    for coluna in COLUNAS_DATA:
+        if coluna in df.columns:
+            df[coluna] = pd.to_datetime(df[coluna], errors="coerce")
     if "custo_total" in df.columns:
-        return df
-    if "custo_frete" in df.columns and "custo_combustivel" in df.columns:
-        df["custo_total"] = df["custo_frete"].fillna(0) + df["custo_combustivel"].fillna(0)
-    elif "custo_frete" in df.columns:
-        df["custo_total"] = df["custo_frete"]
-    return df
-
-
-def derivar_dias_atraso(df):
-    if "dias_atraso" in df.columns:
-        return df
-    if "data_entrega" in df.columns and "data_prevista" in df.columns:
+        df["custo_total"] = pd.to_numeric(df["custo_total"], errors="coerce")
+    elif "custo_frete" in df.columns or "custo_combustivel" in df.columns:
+        frete = df["custo_frete"].fillna(0) if "custo_frete" in df.columns else 0
+        combustivel = (df["custo_combustivel"].fillna(0)
+                       if "custo_combustivel" in df.columns else 0)
+        df["custo_total"] = frete + combustivel
+    if ("dias_atraso" not in df.columns
+            and "data_entrega" in df.columns
+            and "data_prevista" in df.columns):
         df["dias_atraso"] = (df["data_entrega"] - df["data_prevista"]).dt.days
-    return df
-
-
-def derivar_entregue_no_prazo(df):
     if "entregue_no_prazo" in df.columns:
         df["entregue_no_prazo"] = df["entregue_no_prazo"].astype(bool)
-        return df
-    if "status" in df.columns:
+    elif "status" in df.columns:
         df["entregue_no_prazo"] = df["status"] == "Entregue no prazo"
-    elif "dias_atraso" in df.columns:
-        df["entregue_no_prazo"] = df["dias_atraso"].le(0).fillna(False)
-    return df
-
-
-def derivar_periodos(df):
-    if "mes_saida" not in df.columns:
+    if "data_saida" in df.columns:
         df["mes_saida"] = df["data_saida"].dt.to_period("M").astype(str)
-    if "dia_semana" not in df.columns:
         df["dia_semana"] = df["data_saida"].dt.dayofweek.map(DIAS_PT_BR)
     return df
 
@@ -208,15 +203,11 @@ def preparar_dados_excel(df):
     if status_desconhecidos:
         avisos.append(f"Status desconhecidos tratados como Cancelado: {', '.join(status_desconhecidos[:6])}")
     df = derivar_regiao(df)
-    df = derivar_custo_total(df)
-    df = derivar_dias_atraso(df)
-    df = derivar_entregue_no_prazo(df)
-    df = derivar_periodos(df)
+    df = recomputar_derivadas(df)
+    if "regiao" not in df.columns:
+        return None, avisos, ["regiao (ou uf_destino)"]
     faltando = [c for c in COLUNAS_ESSENCIAIS if c not in df.columns]
-    if faltando or "regiao" not in df.columns:
-        faltando = [c for c in COLUNAS_ESSENCIAIS if c not in df.columns]
-        if "regiao" not in df.columns:
-            faltando.append("regiao (ou uf_destino)")
+    if faltando:
         return None, avisos, faltando
     if "custo_total" not in df.columns:
         avisos.append("Coluna de custo não encontrada — KPIs de custo não serão exibidos.")

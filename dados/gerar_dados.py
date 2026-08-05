@@ -1,11 +1,14 @@
 import random
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 random.seed(42)
 np.random.seed(42)
+
+RAIZ = Path(__file__).resolve().parent.parent
 
 REGIOES = {
     "Sudeste": ["Rio de Janeiro/RJ", "Sao Paulo/SP", "Belo Horizonte/MG", "Guarulhos/SP",
@@ -125,7 +128,7 @@ def sortear_data_recente():
     return datetime(2026, 7, random.randint(24, 31))
 
 
-def montar_dataframe(destinos):
+def montar_dataframe():
     registros = []
     for i in range(TOTAL_ENTREGAS):
         destino, regiao = sortear_destino()
@@ -184,11 +187,11 @@ def montar_dataframe(destinos):
 
 
 def main():
-    destino, regiao = sortear_destino()
-    del destino, regiao
-    df = montar_dataframe(None)
-    df.to_csv("dados/entregas.csv", index=False)
-    print(f"Geradas {len(df)} entregas -> dados/entregas.csv")
+    sortear_destino()
+    df = montar_dataframe()
+    saida = RAIZ / "dados" / "entregas.csv"
+    df.to_csv(saida, index=False)
+    print(f"Geradas {len(df)} entregas -> {saida}")
     print(df["status"].value_counts(normalize=True).round(3))
 
 

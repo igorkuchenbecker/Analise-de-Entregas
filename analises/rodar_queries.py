@@ -36,10 +36,10 @@ def executar(engine, query):
         return pd.read_sql_query(query, conn)
 
 
-def imprimir(engine, titulo, query):
+def imprimir(engine, numero, titulo, query):
     df = executar(engine, query)
     print("=" * 70)
-    print(f"PERGUNTA {TITULOS.index(titulo) + 1}: {titulo}")
+    print(f"PERGUNTA {numero}: {titulo}")
     print("=" * 70)
     with pd.option_context("display.max_columns", None, "display.width", 120):
         print(df.to_string(index=False))
@@ -49,8 +49,8 @@ def imprimir(engine, titulo, query):
 def main():
     engine = create_engine(f"mysql+pymysql://{USUARIO}:{SENHA}@{HOST}:{PORTA}/{BANCO}")
     queries = carregar_queries()
-    for titulo, query in zip(TITULOS, queries):
-        imprimir(engine, titulo, query)
+    for numero, (titulo, query) in enumerate(zip(TITULOS, queries), start=1):
+        imprimir(engine, numero, titulo, query)
 
 
 if __name__ == "__main__":
