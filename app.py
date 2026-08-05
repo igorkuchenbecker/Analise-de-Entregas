@@ -18,6 +18,22 @@ ORDEM_STATUS = ["Entregue no prazo", "Entregue com atraso", "Em trânsito",
 CORES = {"Entregue no prazo": "#16a34a", "Entregue com atraso": "#dc2626",
          "Em trânsito": "#2563eb", "Cancelado": "#6b7280", "Devolvido": "#d97706"}
 
+CSS_TEMA_ESCURO = """
+<style>
+.stApp {
+    --background-color: #0e1117 !important;
+    --secondary-background-color: #16181d !important;
+    --text-color: #fafafa !important;
+    --primary-color: #2563eb !important;
+}
+[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stSidebar"] { background-color: #0e1117 !important; }
+[data-testid="stMetricValue"] { color: #fafafa !important; }
+[data-testid="stMetricLabel"] { color: #cbd5e1 !important; }
+h1, h2, h3, h4, p, label, li, td, th, caption, .stMarkdown { color: #fafafa !important; }
+</style>
+"""
+
 COLUNAS_EDITAVEIS = [
     "id_entrega", "origem", "origem_uf", "destino", "uf_destino", "regiao",
     "tipo_veiculo", "peso_kg", "volume_m3", "distancia_km", "data_saida",
@@ -76,6 +92,20 @@ def obter_dados():
         df = carregar_dados()
         rotulo = "base sintética de demonstração"
     return recomputar_derivadas(df), rotulo
+
+
+def tema_escuro():
+    return st.session_state.get("tema_escuro", False)
+
+
+def aplicar_tema(fig):
+    if tema_escuro():
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)")
+    else:
+        fig.update_layout(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)")
+    return fig
 
 
 def categorias(df, coluna, ordem):
@@ -152,7 +182,7 @@ def grafico_on_time_por_regiao(df):
     fig.update_traces(text=[f"{v:.1f}%" for v in taxa.values], textposition="outside")
     fig.update_layout(title="Taxa de entrega no prazo por região",
                       yaxis_range=[0, 100], height=380)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def grafico_status(df):
@@ -160,7 +190,7 @@ def grafico_status(df):
     fig = px.pie(values=contagem.values, names=contagem.index, color=contagem.index,
                  color_discrete_map=CORES, title="Composição do status")
     fig.update_layout(height=380)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def grafico_entregas_por_mes(df):
@@ -172,7 +202,7 @@ def grafico_entregas_por_mes(df):
                 marker_color="rgba(37, 99, 235, 0.18)")
     fig.update_layout(title="Volume de entregas por mês", height=380,
                       showlegend=False)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def grafico_custo_por_km(df):
@@ -186,7 +216,7 @@ def grafico_custo_por_km(df):
     fig.update_traces(text=[f"R$ {v:.2f}" for v in custo.values],
                       textposition="outside")
     fig.update_layout(title="Custo médio por km rodado", height=380)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def grafico_atraso_por_regiao(df):
@@ -201,7 +231,7 @@ def grafico_atraso_por_regiao(df):
                  color="regiao", color_discrete_sequence=px.colors.qualitative.Set2)
     fig.update_layout(title="Dias de atraso por região", height=380,
                       showlegend=False)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def grafico_piores_destinos(df):
@@ -213,7 +243,7 @@ def grafico_piores_destinos(df):
                       textposition="outside")
     fig.update_layout(title="Piores destinos em pontualidade",
                       xaxis_range=[0, 100], height=380)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(aplicar_tema(fig), width="stretch")
 
 
 def resumo_interativo(df):
@@ -330,6 +360,10 @@ def render_dashboard():
 def main():
     st.title("Análise de Entregas — Transportadora Logística")
     st.caption("Dashboard de desempenho operacional: entregas a partir de Vitória/ES (jan/2025 a jul/2026)")
+    with st.sidebar:
+        escuro = st.toggle("Tema escuro", key="tema_escuro")
+        if escuro:
+            st.markdown(CSS_TEMA_ESCURO, unsafe_allow_html=True)
     exibir_upload()
     tab_dashboard, tab_editar = st.tabs(["📊 Dashboard", "✏️ Editar dados"])
     with tab_dashboard:
