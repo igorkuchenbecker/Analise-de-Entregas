@@ -20,17 +20,78 @@ CORES = {"Entregue no prazo": "#16a34a", "Entregue com atraso": "#dc2626",
 
 CSS_TEMA_ESCURO = """
 <style>
-.stApp {
-    --background-color: #0e1117 !important;
-    --secondary-background-color: #16181d !important;
-    --text-color: #fafafa !important;
-    --primary-color: #2563eb !important;
+[data-testid="stApp"],
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+[data-testid="stMainBlockContainer"],
+[data-testid="stSidebar"],
+[data-testid="stSidebarContent"],
+[data-testid="stHeader"] {
+    background-color: #0e1117 !important;
 }
 [data-testid="stHeader"] { background: transparent !important; }
-[data-testid="stSidebar"] { background-color: #0e1117 !important; }
+[data-testid="stApp"] { color: #fafafa !important; }
+[data-testid="stApp"] h1,
+[data-testid="stApp"] h2,
+[data-testid="stApp"] h3,
+[data-testid="stApp"] h4,
+[data-testid="stApp"] p,
+[data-testid="stApp"] label,
+[data-testid="stApp"] li,
+[data-testid="stApp"] td,
+[data-testid="stApp"] th,
+[data-testid="stApp"] caption,
+[data-testid="stApp"] span,
+[data-testid="stApp"] div,
+[data-testid="stApp"] .stMarkdown {
+    color: #fafafa !important;
+}
 [data-testid="stMetricValue"] { color: #fafafa !important; }
 [data-testid="stMetricLabel"] { color: #cbd5e1 !important; }
-h1, h2, h3, h4, p, label, li, td, th, caption, .stMarkdown { color: #fafafa !important; }
+[data-testid="stCaptionContainer"] p { color: #9ca3af !important; }
+[data-testid="stApp"] input,
+[data-testid="stApp"] textarea {
+    background-color: #16181d !important;
+    color: #fafafa !important;
+    border-color: #3f3f46 !important;
+}
+[data-testid="stApp"] input::placeholder { color: #9ca3af !important; }
+[data-testid="stApp"] [data-baseweb="select"] > div,
+[data-testid="stApp"] [data-baseweb="input"] {
+    background-color: #16181d !important;
+    color: #fafafa !important;
+    border-color: #3f3f46 !important;
+}
+[data-testid="stApp"] [data-baseweb="select"] * { color: #fafafa !important; }
+[data-baseweb="popover"],
+[data-baseweb="menu"],
+[data-baseweb="popover"] *,
+[data-baseweb="menu"] * {
+    background-color: #16181d !important;
+    color: #fafafa !important;
+    border-color: #3f3f46 !important;
+}
+[data-baseweb="popover"] input,
+[data-baseweb="menu"] input {
+    background-color: #0e1117 !important;
+    color: #fafafa !important;
+}
+[data-baseweb="popover"] li:hover,
+[data-baseweb="menu"] li:hover,
+[data-baseweb="popover"] [aria-selected="true"],
+[data-baseweb="menu"] [aria-selected="true"],
+[data-baseweb="popover"] [data-highlighted="true"],
+[data-baseweb="menu"] [data-highlighted="true"] {
+    background-color: #2563eb !important;
+    color: #fafafa !important;
+}
+[data-testid="stDataEditor"] { background-color: #16181d !important; }
+[data-testid="stDataEditor"] [data-testid="stElementContainer"],
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #16181d !important;
+    border-color: #3f3f46 !important;
+}
+[data-testid="stTabs"] [data-baseweb="tab-list"] { border-bottom-color: #3f3f46 !important; }
 </style>
 """
 
