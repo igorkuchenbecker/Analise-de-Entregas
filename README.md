@@ -27,7 +27,7 @@ para 34 destinos em 5 regiões do Brasil.
 
 ## Rodar no navegador (sem instalar nada)
 
-### Opção A — Streamlit Cloud (URL pública, ideal para apresentar)
+### Opção A — Streamlit Cloud (URL)
 
 1. Acesse https://streamlit.io/cloud → **Get Started** → entre com sua conta **GitHub**.
 2. **Create app** → **Deploy an existing app**.
@@ -37,8 +37,7 @@ para 34 destinos em 5 regiões do Brasil.
    - Main file path: `app.py`
 4. Em **Advanced settings**, no campo de dependências, selecione `requirements-cloud.txt`
    (arquivo enxuto, para o build ser rápido no free tier).
-5. **Deploy**. Em ~1 min você ganha uma URL `https://<nome>.streamlit.app` para
-   apresentar — os colegas só precisam do link, sem instalar nada.
+5. **Deploy**. Em ~1 min você gera uma URL `https://<nome>.streamlit.app`
 
 ### Opção B — GitHub Codespaces (ambiente no navegador)
 
