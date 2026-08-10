@@ -1,9 +1,9 @@
 from pathlib import Path
-import re
-import unicodedata
 
 import numpy as np
 import pandas as pd
+
+from etl.inferencia import inferir_colunas, parsear_data
 
 COLUNAS_CANONICAS = [
     "id_entrega", "origem", "origem_uf", "destino", "uf_destino", "regiao",
@@ -12,32 +12,6 @@ COLUNAS_CANONICAS = [
     "custo_frete", "custo_combustivel", "custo_total", "mes_saida",
     "dia_semana", "entregue_no_prazo", "motorista",
 ]
-
-SINONIMOS = {
-    "id_entrega": ["id_entrega", "id", "codigo", "codigo_entrega", "numero", "nf", "nro"],
-    "origem": ["origem", "cidade_origem", "origem_cidade"],
-    "origem_uf": ["origem_uf", "uf_origem", "estado_origem"],
-    "destino": ["destino", "cidade", "cidade_destino", "destino_cidade"],
-    "uf_destino": ["uf_destino", "uf", "estado", "destino_uf"],
-    "regiao": ["regiao", "regiao_destino"],
-    "tipo_veiculo": ["tipo_veiculo", "veiculo", "tipo_de_veiculo"],
-    "peso_kg": ["peso_kg", "peso", "peso_em_kg"],
-    "volume_m3": ["volume_m3", "volume", "m3"],
-    "distancia_km": ["distancia_km", "distancia", "km", "quilometros"],
-    "data_saida": ["data_saida", "saida", "data_de_saida", "data", "data_envio", "data_coleta"],
-    "prazo_dias": ["prazo_dias", "prazo", "prazo_em_dias"],
-    "data_prevista": ["data_prevista", "previsao", "data_previsao", "data_de_previsao"],
-    "data_entrega": ["data_entrega", "entrega", "data_de_entrega", "data_real"],
-    "status": ["status", "situacao", "estado_entrega", "etapa", "situacao_entrega"],
-    "dias_atraso": ["dias_atraso", "atraso", "dias_de_atraso"],
-    "custo_frete": ["custo_frete", "frete", "valor_frete", "custo_do_frete"],
-    "custo_combustivel": ["custo_combustivel", "combustivel"],
-    "custo_total": ["custo_total", "custo", "valor_total", "custo_frete_total", "total"],
-    "mes_saida": ["mes_saida", "mes", "mes_referencia", "ano_mes"],
-    "dia_semana": ["dia_semana", "dia_da_semana"],
-    "entregue_no_prazo": ["entregue_no_prazo", "no_prazo", "dentro_do_prazo", "ontime", "on_time"],
-    "motorista": ["motorista", "motorista_id", "colaborador", "transportador"],
-}
 
 NORMALIZAR_STATUS = {
     "entregue no prazo": "Entregue no prazo",
@@ -76,29 +50,12 @@ DIAS_PT_BR = {0: "Segunda", 1: "Terca", 2: "Quarta", 3: "Quinta",
 COLUNAS_DATA = ["data_saida", "data_prevista", "data_entrega"]
 COLUNAS_NUMERICAS = ["peso_kg", "volume_m3", "distancia_km", "prazo_dias",
                      "dias_atraso", "custo_frete", "custo_combustivel", "custo_total"]
-COLUNAS_ESSENCIAIS = ["data_saida", "status", "tipo_veiculo", "distancia_km", "destino"]
-
-
-def normalizar_nome(coluna):
-    nome = str(coluna).strip().lower()
-    nome = unicodedata.normalize("NFD", nome)
-    nome = re.sub(r"[\u0300-\u036f]", "", nome)
-    nome = re.sub(r"[^a-z0-9]+", "_", nome).strip("_")
-    for canonica, sinonimos in SINONIMOS.items():
-        if nome in sinonimos:
-            return canonica
-    return None
+COLUNAS_ESSENCIAIS = ["data_saida"]
 
 
 def renomear_colunas(df):
-    mapeamento = {}
-    nao_reconhecidas = []
-    for coluna in df.columns:
-        canonica = normalizar_nome(str(coluna))
-        if canonica:
-            mapeamento[coluna] = canonica
-        else:
-            nao_reconhecidas.append(coluna)
+    mapeamento, detalhes = inferir_colunas(df)
+    nao_reconhecidas = [coluna for coluna in df.columns if coluna not in mapeamento]
     df = df.rename(columns=mapeamento)
     for nome in df.columns[df.columns.duplicated()].unique():
         mascara = df.columns == nome
@@ -106,7 +63,7 @@ def renomear_colunas(df):
         melhor = ocorrencias.notna().sum().values.argmax()
         df = df.loc[:, ~mascara]
         df[nome] = ocorrencias.iloc[:, melhor].values
-    return df, nao_reconhecidas
+    return df, nao_reconhecidas, detalhes
 
 
 def _limpar_pt_br(serie):
@@ -131,7 +88,7 @@ def _limpar_pt_br(serie):
 def converter_tipos(df):
     for coluna in COLUNAS_DATA:
         if coluna in df.columns:
-            df[coluna] = pd.to_datetime(df[coluna], errors="coerce")
+            df[coluna] = parsear_data(df[coluna])
     for coluna in ["peso_kg", "custo_frete", "custo_combustivel"]:
         if coluna in df.columns:
             df[coluna] = _limpar_pt_br(df[coluna])
@@ -195,7 +152,7 @@ def recomputar_derivadas(df):
 
 def preparar_dados_excel(df):
     avisos = []
-    df, nao_reconhecidas = renomear_colunas(df)
+    df, nao_reconhecidas, detalhes = renomear_colunas(df)
     if nao_reconhecidas:
         avisos.append(f"Colunas ignoradas (não reconhecidas): {', '.join(nao_reconhecidas[:8])}")
     df = converter_tipos(df)
@@ -204,17 +161,21 @@ def preparar_dados_excel(df):
         avisos.append(f"Status desconhecidos tratados como Cancelado: {', '.join(status_desconhecidos[:6])}")
     df = derivar_regiao(df)
     df = recomputar_derivadas(df)
-    if "regiao" not in df.columns:
-        return None, avisos, ["regiao (ou uf_destino)"]
     faltando = [c for c in COLUNAS_ESSENCIAIS if c not in df.columns]
     if faltando:
-        return None, avisos, faltando
+        return None, avisos, faltando, detalhes
     if "custo_total" not in df.columns:
-        avisos.append("Coluna de custo não encontrada — KPIs de custo não serão exibidos.")
-    return df, avisos, []
+        avisos.append("Nenhuma coluna de custo detectada — KPIs de custo não serão exibidos.")
+    if "status" not in df.columns:
+        avisos.append("Nenhuma coluna de status detectada — pontualidade não será exibida.")
+    return df, avisos, [], detalhes
 
 
 def salvar_exemplo(caminho):
-    exemplo = pd.read_csv(Path(__file__).resolve().parent.parent / "dados" / "entregas_limpo.csv")
-    exemplo = exemplo[COLUNAS_CANONICAS]
+    base = Path(__file__).resolve().parent.parent / "dados" / "base_entregas.xlsx"
+    if base.exists():
+        exemplo = pd.read_excel(base)
+    else:
+        exemplo = pd.read_csv(Path(__file__).resolve().parent.parent / "dados" / "entregas_limpo.csv")
+        exemplo = exemplo[COLUNAS_CANONICAS]
     exemplo.to_excel(caminho, index=False)
