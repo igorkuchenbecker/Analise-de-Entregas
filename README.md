@@ -1,118 +1,56 @@
-# Análise de Entregas — Transportadora Logística
+# Análise de Entregas
 
-Projeto de **análise de dados logísticos** que demonstra o fluxo completo de trabalho de um
-assistente de dados: gerar dados, limpar, analisar com KPIs, consultar em SQL e comunicar
-resultados.
+Pipeline de análise de dados logísticos sobre 8.000 entregas sintéticas de uma
+transportadora com hub em Vitória/ES (jan/2025–jul/2026, 34 destinos, 5 regiões),
+mais um dashboard interativo para explorar o resultado.
 
-Base: **8.000 entregas** de uma transportadora com hub em Vitória/ES, entre jan/2025 e jul/2026,
-para 34 destinos em 5 regiões do Brasil.
+Python · pandas · matplotlib/seaborn · MariaDB + SQLAlchemy · Jupyter · Streamlit
 
-## O que o projeto demonstra
+## Pipeline
 
-| Etapa | Ferramenta | Arquivos |
-|-------|-----------|----------|
-| Geração de dados | Python (`numpy`/`random`) | `dados/gerar_dados.py` |
-| Limpeza (ETL) | Python (`pandas`) | `etl/limpeza.py` |
-| Análise e gráficos | `pandas`/`matplotlib`/`seaborn` | `analises/kpis.py` |
-| Banco de dados | MariaDB + SQL | `analises/carregar_sql.py`, `analises/rodar_queries.py` |
-| Relatório final | Jupyter Notebook | `relatorio.ipynb` |
+| Etapa | Arquivo |
+|---|---|
+| Geração de dados (seed fixa) | `dados/gerar_dados.py` |
+| Limpeza e transformação | `etl/limpeza.py` |
+| KPIs e gráficos PNG | `analises/kpis.py` |
+| Carga no MariaDB | `analises/carregar_sql.py` |
+| 10 perguntas de negócio em SQL | `analises/perguntas_sql.sql` + `rodar_queries.py` |
+| Relatório final | `relatorio.ipynb` |
 
-## Principais achados
+## Dashboard (`app.py`)
 
-- **Taxa on-time geral: 85,8%**, com Sudeste em 90,5% e Norte em 74,9%
-- **Norte é a região crítica**: maior taxa de atraso (25%) e atraso médio de 8,3 dias
-- Custo médio por km varia de **R$ 3,67 (Van)** a **R$ 12,82 (Carreta)**
-- **381 entregas em trânsito já com previsão vencida** — risco de atrasos
-- Sazonalidade: pico em maio e julho; fevereiro é o mês de menor movimento
+- Filtros por região, veículo, status e período; cards de KPI; gráficos Plotly
+- Upload de planilha `.xlsx` com normalização de colunas, datas e valores pt-BR
+- Aba de edição de dados com re-derivação de colunas e export CSV
+- Dark mode
 
-## Rodar no navegador (sem instalar nada)
+## Resultados na base padrão
 
-### Opção A — Streamlit Cloud (URL)
+- On-time geral de **85,8%** — Sudeste 90,5%, Norte 74,9% (região crítica)
+- Atraso médio de 4,2 dias; no Norte, 8,3 dias
+- Custo por km: Van R$ 3,67 → Carreta R$ 12,82
+- 381 entregas em trânsito com previsão vencida
 
-1. Acesse https://streamlit.io/cloud → **Get Started** → entre com sua conta **GitHub**.
-2. **Create app** → **Deploy an existing app**.
-3. Preencha:
-   - Repository: `igorkuchenbecker/Analise-de-Entregas`
-   - Branch: `main`
-   - Main file path: `app.py`
-4. Em **Advanced settings**, no campo de dependências, selecione `requirements-cloud.txt`
-   (arquivo enxuto, para o build ser rápido no free tier).
-5. **Deploy**. Em ~1 min você gera uma URL `https://<nome>.streamlit.app`
+## Rodando
 
-### Opção B — GitHub Codespaces (ambiente no navegador)
-
-1. Acesse https://github.com/igorkuchenbecker/Analise-de-Entregas → **"<> Code"** → **Codespaces** → **Create codespace on main**.
-2. No terminal:
-   ```bash
-   pip install -r requirements.txt
-   streamlit run app.py --server.address 0.0.0.0 --server.port 8501
-   ```
-3. A porta 8501 é encaminhada automaticamente — clique em abrir no navegador.
-
-## Como executar (localmente)
-
-### 1. Ambiente
-
-```bash
-cd /home/igor/analise-entregas
+```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-```
 
-### 2. Pipeline completo
+.venv/bin/streamlit run app.py        # dashboard em :8501
 
-```bash
-# 1. Gera os dados sintéticos
+# pipeline completo (gera dados, ETL, gráficos, SQL e alimenta o notebook)
 .venv/bin/python dados/gerar_dados.py
-
-# 2. Limpa e transforma os dados
 .venv/bin/python etl/limpeza.py
-
-# 3. Calcula KPIs e gera os gráficos (graficos/*.png)
 .venv/bin/python analises/kpis.py
-
-# 4. Carrega os dados no MariaDB (banco analise_entregas)
 .venv/bin/python analises/carregar_sql.py
-
-# 5. Roda as 10 perguntas SQL
 .venv/bin/python analises/rodar_queries.py
+.venv/bin/jupyter lab                 # relatorio.ipynb
 ```
 
-### 3. Relatório
+A seção de SQL do notebook exige MariaDB ativo e a carga do passo anterior.
 
-```bash
-.venv/bin/jupyter lab
-```
+Deploy no Streamlit Cloud usa `requirements-cloud.txt` (dependências mínimas).
 
-Abra `relatorio.ipynb` e execute **Kernel → Restart Kernel and Run All Cells**.
-
-> Para a seção de SQL do notebook, o MariaDB precisa estar ativo (`systemctl start mariadb`)
-> e o banco carregado (passo 4 acima).
-
-## Estrutura
-
-```
-analise-entregas/
-├── dados/
-│   ├── gerar_dados.py        # gerador de dados sintéticos
-│   ├── entregas.csv          # dados brutos
-│   └── entregas_limpo.csv    # dados após o ETL
-├── etl/
-│   └── limpeza.py            # pipeline de limpeza e transformação
-├── analises/
-│   ├── kpis.py               # KPIs e gráficos
-│   ├── carregar_sql.py       # carga no MariaDB
-│   ├── perguntas_sql.sql     # 10 perguntas de negócio em SQL
-│   ├── rodar_queries.py      # executa as queries e mostra resultados
-│   └── gerar_notebook.py     # reconstrói o relatorio.ipynb
-├── graficos/                 # gráficos gerados (PNG)
-├── relatorio.ipynb           # relatório final apresentável
-└── requirements.txt
-```
-
-## Notas
-
-- Dados sintéticos gerados com seed fixa (reprodutível), inspirados em operação real de
-  transportadora: prazos por região, custo por distância/peso/veículo e atrasos mais
-  frequentes em rotas longas (Norte/Nordeste).
-- Conexão MariaDB usa root local com senha `0310` (ambiente de desenvolvimento).
+Dados sintéticos com seed fixa — resultados reprodutíveis. Conexão MariaDB via
+root local (ambiente de desenvolvimento).
