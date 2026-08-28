@@ -1,12 +1,19 @@
 # Análise de Entregas
 
 Pipeline de análise de dados logísticos sobre 8.000 entregas sintéticas de uma
-transportadora com hub em Vitória/ES (jan/2025–jul/2026, 34 destinos, 5 regiões),
-mais um dashboard interativo para explorar o resultado.
+transportadora com hub em Vitória/ES (jan/2025–jul/2026, 34 destinos, 5 regiões), mais
+um dashboard interativo para explorar o resultado.
 
 Python · pandas · matplotlib/seaborn · MariaDB + SQLAlchemy · Jupyter · Streamlit
 
-## Pipeline
+## Finalidade
+
+Transformar dados brutos de entregas em respostas de negócio: limpar e padronizar a
+base, calcular KPIs de desempenho (on-time, atraso médio, custo por km), responder
+perguntas em SQL e disponibilizar tudo num dashboard navegável — inclusive com a
+possibilidade de subir a própria planilha e rodar as mesmas análises.
+
+## Como funciona
 
 | Etapa | Arquivo |
 |---|---|
@@ -17,7 +24,7 @@ Python · pandas · matplotlib/seaborn · MariaDB + SQLAlchemy · Jupyter · Str
 | 10 perguntas de negócio em SQL | `analises/perguntas_sql.sql` + `rodar_queries.py` |
 | Relatório final | `relatorio.ipynb` |
 
-## Dashboard (`app.py`)
+**Dashboard (`app.py`):**
 
 - Filtros por região, veículo, status e período; cards de KPI; gráficos Plotly
 - Upload de planilha `.xlsx` com normalização de colunas, datas e valores pt-BR
@@ -31,7 +38,7 @@ Python · pandas · matplotlib/seaborn · MariaDB + SQLAlchemy · Jupyter · Str
 - Custo por km: Van R$ 3,67 → Carreta R$ 12,82
 - 381 entregas em trânsito com previsão vencida
 
-## Rodando
+## Como rodar
 
 ```sh
 python3 -m venv .venv
@@ -52,5 +59,5 @@ A seção de SQL do notebook exige MariaDB ativo e a carga do passo anterior.
 
 Deploy no Streamlit Cloud usa `requirements-cloud.txt` (dependências mínimas).
 
-Dados sintéticos com seed fixa — resultados reprodutíveis. Conexão MariaDB via
-root local (ambiente de desenvolvimento).
+Dados sintéticos com seed fixa — resultados reprodutíveis. Conexão MariaDB via root
+local (ambiente de desenvolvimento).
