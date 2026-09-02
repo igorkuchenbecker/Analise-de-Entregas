@@ -436,6 +436,11 @@ def _inferir_datas(df):
 
 
 def inferir_colunas(df):
+    # Inference is statistical rather than row-level. A deterministic sample
+    # keeps large uploads responsive while preserving the full frame for every
+    # downstream calculation.
+    if len(df) > 1000:
+        df = df.sample(1000, random_state=42)
     mapeamento = {}
     detalhes = {}
     datas = _inferir_datas(df)
